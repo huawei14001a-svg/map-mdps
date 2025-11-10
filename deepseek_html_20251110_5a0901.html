@@ -4,8 +4,835 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>TomTom + NocoDB + Geo Frost</title>
-    <link rel="stylesheet" href="styles.css">
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <style>
+        html, body { margin: 0; padding: 0; height: 100%; overflow: hidden; background: #000; }
+        #map { width: 100%; height: 100%; }
+
+        :root {
+            --frost-bg: #2a2a2a;
+            --frost-border: #444444;
+            --blur-intensity: 18px;
+        }
+
+        #searchContainer {
+            position: absolute;
+            top: 190px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 80%;
+            max-width: 380px;
+            z-index: 1000;
+            display: none;
+        }
+
+        #searchForm {
+            display: flex;
+            background: #2a2a2a;
+            border: 1px solid #444444;
+            border-radius: 999px;
+            box-shadow:
+              inset 0 -3px 9px rgba(0,0,0,0.25),
+              0 4px 15px rgba(0,0,0,0.45);
+            overflow: hidden;
+            padding: 5px;
+        }
+
+        #markerIdSearch {
+            flex: 1;
+            padding: 10px 16px;
+            background: #1a1a1a;
+            border: none;
+            outline: none;
+            color: white;
+            font-family: inherit;
+            font-size: 14px;
+            border-radius: 999px;
+        }
+
+        #markerIdSearch::placeholder {
+            color: rgba(255, 255, 255, 0.7);
+        }
+
+        #searchButton {
+            padding: 10px 20px;
+            background: #3a3a3a;
+            border: none;
+            border-radius: 999px;
+            color: white;
+            font-family: inherit;
+            font-size: 14px;
+            cursor: pointer;
+            transition: 0.2s ease-in-out;
+            white-space: nowrap;
+        }
+
+        #searchButton:hover {
+            background: #4a4a4a;
+        }
+
+        #searchResults {
+            margin-top: 10px;
+            padding: 15px;
+            background: #2a2a2a;
+            border: 1px solid #444444;
+            border-radius: 20px;
+            box-shadow:
+              inset 0 -3px 9px rgba(0,0,0,0.25),
+              0 4px 15px rgba(0,0,0,0.45);
+            color: white;
+            font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", Inter, sans-serif;
+            display: none;
+        }
+
+        .result-item {
+            margin-bottom: 10px;
+            padding: 10px;
+            background: #3a3a3a;
+            border-radius: 10px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+
+        .result-item:hover {
+            background: #4a4a4a;
+        }
+
+        .result-item:last-child {
+            margin-bottom: 0;
+        }
+
+        .result-id {
+            font-weight: bold;
+            margin-bottom: 5px;
+            font-size: 14px;
+        }
+
+        .result-distance {
+            font-size: 12px;
+            opacity: 0.8;
+        }
+
+        .result-gos {
+            margin-top: 5px;
+            font-size: 12px;
+            opacity: 0.9;
+        }
+
+        /* Стили для навигатора с автозаполнением */
+        #navigatorContainer {
+            position: absolute;
+            top: 100px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 80%;
+            max-width: 380px;
+            z-index: 1000;
+            display: none;
+        }
+
+        #navigatorForm {
+            display: flex;
+            flex-direction: column;
+            background: #2a2a2a;
+            border: 1px solid #444444;
+            border-radius: 20px;
+            box-shadow:
+              inset 0 -3px 9px rgba(0,0,0,0.25),
+              0 4px 15px rgba(0,0,0,0.45);
+            overflow: hidden;
+            padding: 15px;
+        }
+
+        #navigatorInput {
+            padding: 12px 16px;
+            background: #1a1a1a;
+            border: none;
+            outline: none;
+            color: white;
+            font-family: inherit;
+            font-size: 14px;
+            border-radius: 10px;
+            margin-bottom: 10px;
+        }
+
+        #navigatorInput::placeholder {
+            color: rgba(255, 255, 255, 0.7);
+        }
+
+        #navigatorSuggestions {
+            max-height: 200px;
+            overflow-y: auto;
+            border-radius: 10px;
+            background: #1a1a1a;
+            display: none;
+        }
+
+        .suggestion-item {
+            padding: 10px 15px;
+            cursor: pointer;
+            border-bottom: 1px solid #333;
+            transition: all 0.2s ease;
+        }
+
+        .suggestion-item:hover {
+            background: #3a3a3a;
+        }
+
+        .suggestion-item:last-child {
+            border-bottom: none;
+        }
+
+        .suggestion-name {
+            font-weight: bold;
+            font-size: 14px;
+            margin-bottom: 3px;
+        }
+
+        .suggestion-address {
+            font-size: 12px;
+            opacity: 0.8;
+        }
+
+        .navigator-buttons {
+            display: flex;
+            gap: 10px;
+            margin-top: 10px;
+        }
+
+        .navigator-btn {
+            flex: 1;
+            padding: 10px;
+            background: #3a3a3a;
+            border: none;
+            border-radius: 10px;
+            color: white;
+            font-family: inherit;
+            font-size: 14px;
+            cursor: pointer;
+            transition: 0.2s ease-in-out;
+        }
+
+        .navigator-btn:hover {
+            background: #4a4a4a;
+        }
+
+        .navigator-btn.primary {
+            background: #388e3c;
+        }
+
+        .navigator-btn.primary:hover {
+            background: #4caf50;
+        }
+
+        .frosted-card {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            width: 80%;
+            max-width: 300px;
+            padding: 10px 16px;
+            background: #2a2a2a;
+            border: 1px solid #444444;
+            border-radius: 999px;
+            box-shadow:
+              inset 0 -3px 9px rgba(0,0,0,0.25),
+              0 4px 15px rgba(0,0,0,0.45);
+            color: white;
+            font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", Inter, sans-serif;
+            z-index: 1000;
+            cursor: pointer;
+            transition: 0.2s ease-in-out;
+        }
+
+        .frosted-card:hover {
+            transform: translate(-50%, -50%) scale(1.05);
+            box-shadow:
+              inset 0 -3px 9px rgba(255,255,255,0.15),
+              0 4px 25px rgba(255,255,255,0.2);
+        }
+
+        .frosted-card .user-image {
+            width: 32px;
+            height: 32px;
+            border-radius: 50%;
+        }
+
+        .frosted-card .user-display {
+            font-size: 14px;
+            letter-spacing: 0.3px;
+            color: #fff;
+            text-align: center;
+            white-space: nowrap;
+        }
+
+        #addDpsButton {
+            position: absolute;
+            top: 760px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 280px;
+            padding: 18px 25px;
+            background: #d32f2f;
+            border: 1px solid #ff5252;
+            border-radius: 20px;
+            box-shadow:
+              inset 0 -3px 9px rgba(0,0,0,0.3),
+              0 6px 20px rgba(211, 47, 47, 0.3);
+            color: #fff;
+            font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", Inter, sans-serif;
+            font-size: 16px;
+            font-weight: 700;
+            text-align: center;
+            cursor: pointer;
+            z-index: 1000;
+            transition: all 0.3s ease-in-out;
+            display: none;
+            text-shadow: 0 1px 2px rgba(0,0,0,0.5);
+        }
+
+        #addDpsButton:hover {
+            transform: translateX(-50%) scale(1.08);
+            background: #f44336;
+            box-shadow:
+              inset 0 -3px 9px rgba(0,0,0,0.4),
+              0 8px 25px rgba(244, 67, 54, 0.4);
+        }
+
+        #dpsProximityAlert {
+            position: absolute;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            padding: 10px 16px;
+            background: #d32f2f;
+            border: 1px solid #ff5252;
+            border-radius: 20px;
+            box-shadow:
+              inset 0 -3px 9px rgba(0,0,0,0.3),
+              0 6px 20px rgba(211, 47, 47, 0.3);
+            color: #fff;
+            font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", Inter, sans-serif;
+            font-size: 14px;
+            text-align: center;
+            z-index: 1000;
+            display: none;
+        }
+
+        .marker-popup {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%) scale(0.8);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            width: 80%;
+            max-width: 300px;
+            padding: 20px;
+            background: #2a2a2a;
+            border: 1px solid #444444;
+            border-radius: 20px;
+            box-shadow:
+              inset 0 -3px 9px rgba(0,0,0,0.25),
+              0 8px 25px rgba(0,0,0,0.6);
+            color: white;
+            font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", Inter, sans-serif;
+            text-align: center;
+            z-index: 2000;
+            opacity: 0;
+            transition: all 0.3s ease-in-out;
+            pointer-events: none;
+        }
+
+        .marker-popup.active {
+            opacity: 1;
+            transform: translate(-50%, -50%) scale(1);
+            pointer-events: auto;
+        }
+
+        .marker-popup .popup-icon {
+            width: 60px;
+            height: 60px;
+            margin-bottom: 15px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: #3a3a3a;
+        }
+
+        .marker-popup .popup-title {
+            font-size: 18px;
+            font-weight: 600;
+            margin-bottom: 8px;
+            letter-spacing: 0.5px;
+            color: #fff;
+        }
+
+        .marker-popup .popup-message {
+            font-size: 14px;
+            opacity: 0.9;
+            line-height: 1.4;
+            color: #fff;
+        }
+
+        .marker-popup .popup-close {
+            margin-top: 15px;
+            padding: 8px 20px;
+            background: #3a3a3a;
+            border: 1px solid #555555;
+            border-radius: 20px;
+            color: #fff;
+            font-size: 14px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+
+        .marker-popup .popup-close:hover {
+            background: #4a4a4a;
+        }
+
+        #proximityNotification {
+            position: absolute;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            padding: 10px 16px;
+            background: #2a2a2a;
+            border: 1px solid #444444;
+            border-radius: 999px;
+            box-shadow:
+              inset 0 -3px 9px rgba(0,0,0,0.25),
+              0 4px 15px rgba(0,0,0,0.45);
+            color: #fff;
+            font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", Inter, sans-serif;
+            display: none;
+            z-index: 1000;
+        }
+
+        #centerNotification {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%) scale(0.8);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            width: 360px;
+            padding: 25px;
+            background: #2a2a2a;
+            border: 1px solid #444444;
+            border-radius: 20px;
+            box-shadow:
+              inset 0 -3px 9px rgba(0,0,0,0.25),
+              0 8px 25px rgba(0,0,0,0.6);
+            color: white;
+            font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", Inter, sans-serif;
+            text-align: center;
+            z-index: 2000;
+            opacity: 0;
+            transition: all 0.3s ease-in-out;
+            pointer-events: none;
+        }
+
+        #centerNotification.active {
+            opacity: 1;
+            transform: translate(-50%, -50%) scale(1);
+            pointer-events: auto;
+        }
+
+        #centerNotification .notification-icon {
+            width: 60px;
+            height: 60px;
+            margin-bottom: 15px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: #3a3a3a;
+        }
+
+        #centerNotification .notification-title {
+            font-size: 18px;
+            font-weight: 600;
+            margin-bottom: 8px;
+            letter-spacing: 0.5px;
+            color: #fff;
+        }
+
+        #centerNotification .notification-message {
+            font-size: 14px;
+            opacity: 0.9;
+            line-height: 1.4;
+            color: #fff;
+        }
+
+        #centerNotification .notification-close {
+            margin-top: 15px;
+            padding: 8px 20px;
+            background: #3a3a3a;
+            border: 1px solid #555555;
+            border-radius: 20px;
+            color: #fff;
+            font-size: 14px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+
+        #centerNotification .notification-close:hover {
+            background: #4a4a4a;
+        }
+
+        #soundPermissionModal {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.7);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 3000;
+        }
+
+        .sound-permission-card {
+            background: #2a2a2a;
+            border: 1px solid #444444;
+            border-radius: 20px;
+            padding: 25px;
+            max-width: 320px;
+            width: 85%;
+            text-align: center;
+            color: white;
+            font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", Inter, sans-serif;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+        }
+
+        .sound-permission-card h3 {
+            margin-bottom: 15px;
+            font-size: 18px;
+            color: #fff;
+        }
+
+        .sound-permission-card p {
+            margin-bottom: 20px;
+            font-size: 14px;
+            opacity: 0.9;
+            line-height: 1.4;
+        }
+
+        .sound-buttons {
+            display: flex;
+            gap: 12px;
+            justify-content: center;
+        }
+
+        .sound-btn {
+            padding: 10px 20px;
+            border: 1px solid #555555;
+            border-radius: 20px;
+            background: #3a3a3a;
+            color: #fff;
+            font-size: 14px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            flex: 1;
+        }
+
+        .sound-btn:hover {
+            background: #4a4a4a;
+        }
+
+        .sound-btn.yes {
+            background: #388e3c;
+            border-color: #4caf50;
+        }
+
+        .sound-btn.yes:hover {
+            background: #4caf50;
+        }
+
+        .sound-btn.no {
+            background: #d32f2f;
+            border-color: #f44336;
+        }
+
+        .sound-btn.no:hover {
+            background: #f44336;
+        }
+
+        #confirmDpsModal {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.7);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 3000;
+            display: none;
+        }
+
+        .confirm-dps-card {
+            background: #2a2a2a;
+            border: 1px solid #444444;
+            border-radius: 20px;
+            padding: 25px;
+            max-width: 320px;
+            width: 85%;
+            text-align: center;
+            color: white;
+            font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", Inter, sans-serif;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+        }
+
+        .confirm-dps-card h3 {
+            margin-bottom: 15px;
+            font-size: 18px;
+            color: #fff;
+        }
+
+        .confirm-dps-card p {
+            margin-bottom: 20px;
+            font-size: 14px;
+            opacity: 0.9;
+            line-height: 1.4;
+        }
+
+        .confirm-buttons {
+            display: flex;
+            gap: 12px;
+            justify-content: center;
+        }
+
+        .confirm-btn {
+            padding: 10px 20px;
+            border: 1px solid #555555;
+            border-radius: 20px;
+            background: #3a3a3a;
+            color: #fff;
+            font-size: 14px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            flex: 1;
+        }
+
+        .confirm-btn:hover {
+            background: #4a4a4a;
+        }
+
+        .confirm-btn.yes {
+            background: #388e3c;
+            border-color: #4caf50;
+        }
+
+        .confirm-btn.yes:hover {
+            background: #4caf50;
+        }
+
+        .confirm-btn.no {
+            background: #d32f2f;
+            border-color: #f44336;
+        }
+
+        .confirm-btn.no:hover {
+            background: #f44336;
+        }
+
+        .custom-marker {
+            background: none;
+            border: none;
+        }
+
+        .marker-icon {
+            width: 60px;
+            height: 60px;
+            border-radius: 50%;
+        }
+
+        .id-name-icon {
+            width: 64px;
+            height: 64px;
+            border-radius: 0%;
+        }
+
+        .user-marker {
+            width: 60px;
+            height: 60px;
+        }
+
+        .gos-number-container {
+            position: absolute;
+            bottom: -20px;
+            left: 60%;
+            transform: translateX(-50%);
+            display: flex;
+            align-items: center;
+            height: 24px;
+            padding: 0 4px;
+            border-radius: 6px;
+            background: #ffffff;
+            color: black;
+            font-weight: 600;
+            box-shadow:
+                inset 0 0 4px rgba(0,0,0,0.4),
+                0 2px 6px rgba(0,0,0,0.35);
+            z-index: 1001;
+            min-width: 50px;
+            text-align: center;
+            white-space: nowrap;
+        }
+
+        .gos-series {
+            flex: 1;
+            display: flex;
+            justify-content: center;
+            font-size: 12px;
+            letter-spacing: 0.5px;
+        }
+
+        .gos-region-container {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            border-left: 1px solid rgba(0,0,0,0.35);
+            padding-left: 3px;
+        }
+
+        .gos-region-number { 
+            font-size: 8px; 
+            font-weight: bold; 
+        }
+
+        .gos-flag { 
+            width: 14px; 
+            margin-top: 1px; 
+        }
+
+        .dps-confirm-popup {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%) scale(0.8);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            width: 80%;
+            max-width: 300px;
+            padding: 20px;
+            background: #2a2a2a;
+            border: 1px solid #444444;
+            border-radius: 20px;
+            box-shadow:
+              inset 0 -3px 9px rgba(0,0,0,0.25),
+              0 8px 25px rgba(0,0,0,0.6);
+            color: white;
+            font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", Inter, sans-serif;
+            text-align: center;
+            z-index: 2000;
+            opacity: 0;
+            transition: all 0.3s ease-in-out;
+            pointer-events: none;
+        }
+
+        .dps-confirm-popup.active {
+            opacity: 1;
+            transform: translate(-50%, -50%) scale(1);
+            pointer-events: auto;
+        }
+
+        .dps-confirm-popup .popup-title {
+            font-size: 18px;
+            font-weight: 600;
+            margin-bottom: 15px;
+            letter-spacing: 0.5px;
+            color: #fff;
+            text-align: center;
+            width: 100%;
+        }
+
+        .dps-confirm-popup .confirm-count {
+            font-size: 16px;
+            margin-bottom: 20px;
+            color: #fff;
+            text-align: center;
+            width: 100%;
+        }
+
+        .dps-confirm-popup .confirm-count span {
+            font-weight: bold;
+            color: #4CAF50;
+        }
+
+        .dps-confirm-popup .action-buttons {
+            display: flex;
+            gap: 10px;
+            width: 100%;
+            justify-content: space-between;
+        }
+
+        .dps-confirm-popup .action-btn {
+            flex: 1;
+            padding: 12px 20px;
+            border: none;
+            border-radius: 15px;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            text-align: center;
+        }
+
+        .dps-confirm-popup .confirm-btn {
+            background: #388e3c;
+            border: 1px solid #4caf50;
+            color: #fff;
+        }
+
+        .dps-confirm-popup .confirm-btn:hover {
+            background: #4caf50;
+        }
+
+        .dps-confirm-popup .deny-btn {
+            background: #d32f2f;
+            border: 1px solid #f44336;
+            color: #fff;
+        }
+
+        .dps-confirm-popup .deny-btn:hover {
+            background: #f44336;
+        }
+
+        /* Стили для маршрутов */
+        .route-line {
+            stroke: #4CAF50;
+            stroke-width: 4;
+            stroke-opacity: 0.7;
+            stroke-dasharray: 10, 10;
+            fill: none;
+        }
+
+        .route-marker {
+            background-color: #4CAF50;
+            border-radius: 50%;
+            width: 12px;
+            height: 12px;
+            border: 2px solid white;
+        }
+    </style>
 </head>
 <body>
 <div id="map"></div>
@@ -33,10 +860,6 @@
 <div id="geoButton" class="frosted-card">
     <img src="https://iimg.su/s/20/gm9WM5oxvBNSi8sDT6yoAlOz8gkprZHO28kRhkn6.png" alt="Аватар" class="user-image">
     <div class="user-display"><b>Разрешить геолокацию</b></div>
-</div>
-
-<div id="navigatorButton" class="frosted-card">
-    <div class="user-display"><b>Навигатор</b></div>
 </div>
 
 <div id="addDpsButton">Добавить ДПС</div>
@@ -95,6 +918,950 @@
 </div>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<script src="script.js"></script>
+<script>
+const apiKey = "W1S6zYxW04QD9ShOWOMZnFVnKnyxcjkL";
+const token = "wLQHYMSz2QYSR589VqZbzMGTyC5-4p0Gvtebgw7-";
+const tableUrl = "https://nocodb.puzzlebot.top/api/v2/tables/mn15zqyrzy95xtp/records";
+
+const map = L.map('map').setView([61.254051, 73.396197], 12);
+
+L.tileLayer(`https://api.tomtom.com/map/1/tile/basic/night/{z}/{x}/{y}.png?key=${apiKey}&tileSize=512`, {
+    attribution: '© TomTom',
+    maxZoom: 22,
+    tileSize: 512,
+    zoomOffset: -1
+}).addTo(map);
+
+const userIcon = "https://s.iimg.su/s/05/g0ZCjImxaKBC4uPDaihc7JmlMdC1cz3mYWzX09to.png";
+const dpsIcon = "https://iimg.su/s/10/gzY7ffNxjw9oYKMLZ5roJNniXMry1GRpGnbCHtwV.gif";
+const idNameIcon = "https://iimg.su/s/10/gReB0ufxR0dzzsmg4Y09E2RAHpt1IvmUPR0AyPaV.png";
+const popupIcon = "https://iimg.su/s/20/gAVLBWCxVnvIUMz9ynbUbanhNSZljD6AOKod42GV.gif";
+let userMarker = null;
+let otherMarkers = [];
+const proximityThreshold = 500;
+
+let activeProximityNotification = null;
+let notificationTimer = null;
+let notificationConfirmed = false;
+
+let soundEnabled = false;
+let dpsProximityAudio = null;
+let dpsAddedAudio = null;
+
+let allMarkers = [];
+let currentSearchId = "";
+
+let currentRoutes = [];
+
+let closestDpsMarker = null;
+let closestDpsDistance = Infinity;
+
+let currentDpsMarker = null;
+
+// Переменные для навигатора
+let currentRoute = null;
+let destinationMarker = null;
+let routeCoordinates = [];
+let autocompleteTimeout = null;
+
+// Функции для навигатора
+function showNavigator() {
+    document.getElementById('navigatorContainer').style.display = 'block';
+    document.getElementById('navigatorInput').focus();
+}
+
+function hideNavigator() {
+    document.getElementById('navigatorContainer').style.display = 'none';
+    document.getElementById('navigatorSuggestions').style.display = 'none';
+    document.getElementById('navigatorInput').value = '';
+}
+
+function fetchAutocompleteSuggestions(query) {
+    if (!query || query.length < 3) {
+        document.getElementById('navigatorSuggestions').style.display = 'none';
+        return;
+    }
+
+    const url = `https://api.tomtom.com/search/2/autocomplete/${encodeURIComponent(query)}.json?key=${apiKey}&language=ru-RU&limit=5`;
+    
+    fetch(url)
+        .then(response => response.json())
+        .then(data => {
+            displayAutocompleteSuggestions(data.results);
+        })
+        .catch(error => {
+            console.error('Ошибка автозаполнения:', error);
+        });
+}
+
+function displayAutocompleteSuggestions(results) {
+    const suggestionsContainer = document.getElementById('navigatorSuggestions');
+    suggestionsContainer.innerHTML = '';
+    
+    if (!results || results.length === 0) {
+        suggestionsContainer.style.display = 'none';
+        return;
+    }
+    
+    results.forEach(result => {
+        const suggestionItem = document.createElement('div');
+        suggestionItem.className = 'suggestion-item';
+        
+        // Извлекаем информацию о месте из сегментов
+        let name = '';
+        let address = '';
+        
+        if (result.segments) {
+            result.segments.forEach(segment => {
+                if (segment.type === 'brand' || segment.type === 'category') {
+                    name = segment.value;
+                } else if (segment.type === 'plain text') {
+                    address = segment.value;
+                }
+            });
+        }
+        
+        if (!name) {
+            name = 'Место';
+        }
+        
+        suggestionItem.innerHTML = `
+            <div class="suggestion-name">${name}</div>
+            <div class="suggestion-address">${address || 'Адрес не указан'}</div>
+        `;
+        
+        suggestionItem.addEventListener('click', () => {
+            document.getElementById('navigatorInput').value = name;
+            suggestionsContainer.style.display = 'none';
+        });
+        
+        suggestionsContainer.appendChild(suggestionItem);
+    });
+    
+    suggestionsContainer.style.display = 'block';
+}
+
+function searchLocation(query) {
+    if (!query) return;
+    
+    const url = `https://api.tomtom.com/search/2/search/${encodeURIComponent(query)}.json?key=${apiKey}&language=ru-RU&limit=1`;
+    
+    fetch(url)
+        .then(response => response.json())
+        .then(data => {
+            if (data.results && data.results.length > 0) {
+                const result = data.results[0];
+                const position = result.position;
+                
+                // Устанавливаем маркер назначения
+                if (destinationMarker) {
+                    map.removeLayer(destinationMarker);
+                }
+                
+                destinationMarker = L.marker([position.lat, position.lon])
+                    .addTo(map)
+                    .bindPopup(`<b>${result.poi ? result.poi.name : 'Место'}</b><br>${result.address ? result.address.freeformAddress : ''}`)
+                    .openPopup();
+                
+                // Строим маршрут, если определена геолокация пользователя
+                if (userMarker) {
+                    calculateRoute(userMarker.getLatLng(), [position.lat, position.lon]);
+                }
+                
+                // Центрируем карту на месте назначения
+                map.setView([position.lat, position.lon], 14);
+                
+                hideNavigator();
+            } else {
+                showCenterNotification("Место не найдено", "Ошибка");
+            }
+        })
+        .catch(error => {
+            console.error('Ошибка поиска:', error);
+            showCenterNotification("Ошибка поиска", "Ошибка");
+        });
+}
+
+function calculateRoute(start, end) {
+    // Очищаем предыдущий маршрут
+    if (currentRoute) {
+        map.removeLayer(currentRoute);
+    }
+    
+    const waypoints = `${start.lat},${start.lng}:${end[0]},${end[1]}`;
+    const url = `https://api.tomtom.com/routing/1/calculateRoute/${waypoints}/json?key=${apiKey}&travelMode=car&routeType=fastest`;
+    
+    fetch(url)
+        .then(response => response.json())
+        .then(data => {
+            if (data.routes && data.routes.length > 0) {
+                const route = data.routes[0];
+                routeCoordinates = route.legs[0].points.map(point => [
+                    point.latitude,
+                    point.longitude
+                ]);
+                
+                // Отображаем маршрут на карте
+                currentRoute = L.polyline(routeCoordinates, {
+                    color: '#4CAF50',
+                    weight: 4,
+                    opacity: 0.7,
+                    dashArray: '10, 10',
+                    lineJoin: 'round'
+                }).addTo(map);
+                
+                // Показываем информацию о маршруте
+                const summary = route.summary;
+                const distance = (summary.lengthInMeters / 1000).toFixed(1);
+                const time = Math.round(summary.travelTimeInSeconds / 60);
+                
+                showCenterNotification(`Маршрут построен: ${distance} км, ${time} мин`, "Навигатор");
+            }
+        })
+        .catch(error => {
+            console.error('Ошибка построения маршрута:', error);
+            showCenterNotification("Ошибка построения маршрута", "Ошибка");
+        });
+}
+
+function clearRoute() {
+    if (currentRoute) {
+        map.removeLayer(currentRoute);
+        currentRoute = null;
+    }
+    
+    if (destinationMarker) {
+        map.removeLayer(destinationMarker);
+        destinationMarker = null;
+    }
+    
+    routeCoordinates = [];
+}
+
+// Остальные функции из вашего кода
+function generateDpsId() {
+    return 'DPS_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9);
+}
+
+function playDpsProximitySound() {
+    if (!soundEnabled) return;
+    
+    if (!dpsProximityAudio) {
+        dpsProximityAudio = new Audio("http://huawei14001a-svg.github.io/soundsNEW/Kaaraudio.mp3");
+    }
+    
+    dpsProximityAudio.currentTime = 0;
+    dpsProximityAudio.play().catch(e => console.log("Ошибка воспроизведения звука:", e));
+}
+
+function playDpsAddedSound() {
+    if (!soundEnabled) return;
+    
+    if (!dpsAddedAudio) {
+        dpsAddedAudio = new Audio("https://huawei14001a-svg.github.io/metkadobavlena/copy_18243399-C03A-47D7-B054-2AEA295C1124.mp3");
+    }
+    
+    dpsAddedAudio.currentTime = 0;
+    dpsAddedAudio.play().catch(e => console.log("Ошибка воспроизведения звука:", e));
+}
+
+function showSoundPermissionModal() {
+    const modal = document.getElementById('soundPermissionModal');
+    modal.style.display = 'flex';
+    
+    document.querySelector('.sound-btn.yes').onclick = function() {
+        soundEnabled = true;
+        modal.style.display = 'none';
+        
+        dpsProximityAudio = new Audio("http://huawei14001a-svg.github.io/soundsNEW/Kaaraudio.mp3");
+        dpsAddedAudio = new Audio("https://huawei14001a-svg.github.io/metkadobavlena/copy_18243399-C03A-47D7-B054-2AEA295C1124.mp3");
+        dpsProximityAudio.load();
+        dpsAddedAudio.load();
+    };
+    
+    document.querySelector('.sound-btn.no').onclick = function() {
+        soundEnabled = false;
+        modal.style.display = 'none';
+    };
+}
+
+function showConfirmDpsModal() {
+    const modal = document.getElementById('confirmDpsModal');
+    modal.style.display = 'flex';
+    
+    document.querySelector('#confirmDpsModal .confirm-btn.yes').onclick = function() {
+        modal.style.display = 'none';
+        addDpsToDatabase();
+    };
+    
+    document.querySelector('#confirmDpsModal .confirm-btn.no').onclick = function() {
+        modal.style.display = 'none';
+    };
+}
+
+function addDpsToDatabase() {
+    if (!userMarker) {
+        alert("Геолокация не определена!");
+        return;
+    }
+    
+    const latlng = userMarker.getLatLng();
+    const dpsId = generateDpsId();
+    const dpsData = {
+        lat: latlng.lat,
+        lng: latlng.lng,
+        pic: dpsIcon,
+        name: "ДПС",
+        id_dps: dpsId,
+        podtverdili: 0,
+        otklonili: 0
+    };
+    
+    fetch(tableUrl, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'xc-token': token
+        },
+        body: JSON.stringify(dpsData)
+    })
+    .then(response => {
+        if (!response.ok) {
+            throw new Error('Ошибка сети');
+        }
+        return response.json();
+    })
+    .then(data => {
+        showCenterNotification("ДПС успешно добавлено!", "Успех");
+        playDpsAddedSound();
+        
+        const markerImageUrl = dpsData.pic;
+        const randomRotation = getRandomRotation();
+        const customIcon = createCustomIcon(markerImageUrl, false, randomRotation);
+        
+        const leafletMarker = L.marker([dpsData.lat, dpsData.lng], { icon: customIcon })
+            .addTo(map)
+            .on('click', function(e) {
+                e.originalEvent.stopPropagation();
+                
+                document.getElementById('centerNotification').classList.remove('active');
+                document.getElementById('markerPopup').classList.remove('active');
+                
+                showDpsConfirmPopup(dpsData);
+            });
+        
+        const markerId = dpsData.id_dps;
+        otherMarkers.push({ 
+            lat: dpsData.lat, 
+            lng: dpsData.lng, 
+            name: dpsData.name,
+            id_name: "",
+            id_dps: dpsData.id_dps,
+            podtverdili: dpsData.podtverdili,
+            otklonili: dpsData.otklonili,
+            rotation: randomRotation,
+            id: markerId
+        });
+        
+        allMarkers.push({
+            leafletMarker: leafletMarker,
+            data: {
+                lat: dpsData.lat, 
+                lng: dpsData.lng, 
+                name: dpsData.name,
+                id_name: "",
+                id_dps: dpsData.id_dps,
+                podtverdili: dpsData.podtverdili,
+                otklonili: dpsData.otklonili,
+                rotation: randomRotation,
+                id: markerId
+            }
+        });
+        
+        if (currentSearchId) {
+            filterMarkersById(currentSearchId);
+        }
+    })
+    .catch(error => {
+        console.error("Ошибка добавления ДПС:", error);
+        showCenterNotification("Ошибка при добавлении ДПС", "Ошибка");
+    });
+}
+
+function showDpsConfirmPopup(markerData) {
+    currentDpsMarker = markerData;
+    const popup = document.getElementById('dpsConfirmPopup');
+    const confirmCount = document.getElementById('confirmCount');
+    
+    confirmCount.textContent = markerData.podtverdili || 0;
+    popup.classList.add('active');
+}
+
+function updateDpsConfirmation(markerId, field, currentValue) {
+    const newValue = (currentValue || 0) + 1;
+    
+    fetch(`${tableUrl}?where=(id_dps,eq,${markerId})`, {
+        headers: { "xc-token": token }
+    })
+    .then(res => res.json())
+    .then(data => {
+        if (data.list && data.list.length > 0) {
+            const record = data.list[0];
+            const updateData = {};
+            updateData[field] = newValue;
+            
+            return fetch(`${tableUrl}/${record.Id}`, {
+                method: 'PATCH',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'xc-token': token
+                },
+                body: JSON.stringify(updateData)
+            });
+        }
+    })
+    .then(response => {
+        if (response && response.ok) {
+            const marker = otherMarkers.find(m => m.id_dps === markerId);
+            if (marker) {
+                marker[field] = newValue;
+            }
+            
+            const allMarker = allMarkers.find(m => m.data.id_dps === markerId);
+            if (allMarker) {
+                allMarker.data[field] = newValue;
+            }
+            
+            showCenterNotification(`Голос учтен!`, "Спасибо");
+        }
+    })
+    .catch(error => {
+        console.error("Ошибка обновления:", error);
+    });
+}
+
+function createCustomIcon(url, isUser = false, rotation = 0, gosNomer = '', gosRegion = '', isIdName = false) {
+    const size = isUser ? 60 : (isIdName ? 64 : 60);
+    const rotationStyle = rotation !== 0 ? `transform: rotate(${rotation}deg);` : '';
+    
+    const iconClass = isIdName ? 'id-name-icon' : (isUser ? 'user-marker' : 'marker-icon');
+    
+    const iconAnchor = isUser ? [size/2, size] : [size/2, size/2];
+    
+    if (gosNomer) {
+        return L.divIcon({
+            className: 'custom-marker',
+            html: `
+                <div style="position: relative;">
+                    <img src="${url}" class="${iconClass}" style="width: ${size}px; height: ${size}px; ${rotationStyle}">
+                    <div class="gos-number-container">
+                        <div class="gos-series">${gosNomer}</div>
+                        <div class="gos-region-container">
+                            <span class="gos-region-number">${gosRegion}</span>
+                            <img src="//c.nomerogram.ru/web/images/rus.svg" alt="RU" class="gos-flag">
+                        </div>
+                    </div>
+                </div>
+            `,
+            iconSize: [size, size],
+            iconAnchor: iconAnchor
+        });
+    }
+    
+    return L.divIcon({
+        className: 'custom-marker',
+        html: `<img src="${url}" class="${iconClass}" style="width: ${size}px; height: ${size}px; ${rotationStyle}">`,
+        iconSize: [size, size],
+        iconAnchor: iconAnchor
+    });
+}
+
+function getDistanceFromLatLonInMeters(lat1, lon1, lat2, lon2) {
+    const R = 6371000;
+    const dLat = (lat2 - lat1) * Math.PI / 180;
+    const dLon = (lon2 - lon1) * Math.PI / 180;
+    const a =
+        Math.sin(dLat/2) * Math.sin(dLat/2) +
+        Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+        Math.sin(dLon/2) * Math.sin(dLon/2);
+    const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+    return R * c;
+}
+
+function showNotification(message) {
+    const notif = document.getElementById('proximityNotification');
+    notif.innerText = message;
+    notif.style.display = 'flex';
+    setTimeout(() => { notif.style.display = 'none'; }, 3000);
+}
+
+function showCenterNotification(message, title = "Уведомление") {
+    const centerNotif = document.getElementById('centerNotification');
+    const titleElement = document.getElementById('centerNotificationTitle');
+    const messageElement = document.getElementById('centerNotificationMessage');
+    
+    titleElement.textContent = title;
+    messageElement.textContent = message;
+    centerNotif.classList.add('active');
+}
+
+function showProximityNotification(distance, markerName) {
+    if (notificationTimer) {
+        clearTimeout(notificationTimer);
+        notificationTimer = null;
+    }
+    
+    notificationConfirmed = false;
+    
+    const centerNotif = document.getElementById('centerNotification');
+    const titleElement = document.getElementById('centerNotificationTitle');
+    const messageElement = document.getElementById('centerNotificationMessage');
+    
+    titleElement.textContent = "ДПС рядом!";
+    messageElement.textContent = `Вы находитесь рядом с ДПС! Расстояние: ${Math.round(distance)} метров`;
+    centerNotif.classList.add('active');
+    
+    playDpsProximitySound();
+    
+    notificationTimer = setTimeout(() => {
+        if (!notificationConfirmed) {
+            showProximityNotification(distance, markerName);
+        }
+    }, 60000);
+}
+
+function showMarkerPopup(markerData) {
+    const popup = document.getElementById('markerPopup');
+    const titleElement = document.getElementById('markerPopupTitle');
+    const messageElement = document.getElementById('markerPopupMessage');
+    
+    titleElement.textContent = markerData.name || "ДПС";
+    let message = `Координаты: ${markerData.lat.toFixed(6)}, ${markerData.lng.toFixed(6)}`;
+    
+    if (markerData.gos_nomer) {
+        message += `\nГос номер: ${markerData.gos_nomer} ${markerData.gos_region || ''}`;
+    }
+    
+    messageElement.textContent = message;
+    popup.classList.add('active');
+}
+
+function showSearchResults(matchingMarkers) {
+    const resultsContainer = document.getElementById('searchResults');
+    resultsContainer.innerHTML = '';
+    
+    if (matchingMarkers.length === 0) {
+        resultsContainer.innerHTML = '<div class="result-item">Метки с таким ID не найдены</div>';
+        resultsContainer.style.display = 'block';
+        return;
+    }
+    
+    matchingMarkers.forEach(marker => {
+        const resultItem = document.createElement('div');
+        resultItem.className = 'result-item';
+        
+        let distanceText = "Неизвестно";
+        if (userMarker) {
+            const userLatLng = userMarker.getLatLng();
+            const distance = getDistanceFromLatLonInMeters(
+                userLatLng.lat, userLatLng.lng,
+                marker.data.lat, marker.data.lng
+            );
+            distanceText = `${Math.round(distance)} метров`;
+        }
+        
+        let resultHTML = `
+            <div class="result-id">ID: ${marker.data.id_name}</div>
+            <div class="result-distance">Расстояние: ${distanceText}</div>
+        `;
+        
+        if (marker.data.gos_nomer) {
+            resultHTML += `<div class="result-gos">Гос номер: ${marker.data.gos_nomer} ${marker.data.gos_region || ''}</div>`;
+        }
+        
+        resultItem.innerHTML = resultHTML;
+        resultsContainer.appendChild(resultItem);
+    });
+    
+    resultsContainer.style.display = 'block';
+}
+
+function getRoute(coords, callback) {
+    const waypoints = coords.map(coord => `${coord.lat},${coord.lng}`).join(':');
+    const url = `https://api.tomtom.com/routing/1/calculateRoute/${waypoints}/json?key=${apiKey}&travelMode=car&routeType=fastest`;
+    
+    fetch(url)
+        .then(response => response.json())
+        .then(data => {
+            if (data.routes && data.routes.length > 0) {
+                const route = data.routes[0];
+                const coordinates = route.legs[0].points.map(point => [
+                    point.latitude,
+                    point.longitude
+                ]);
+                callback(coordinates);
+            }
+        })
+        .catch(error => {
+            console.error('Ошибка построения маршрута:', error);
+            const straightLine = coords.map(coord => [coord.lat, coord.lng]);
+            callback(straightLine);
+        });
+}
+
+function drawRoutesToMarkers(matchingMarkers) {
+    clearRoutes();
+    
+    if (!userMarker) {
+        return;
+    }
+    
+    const userLatLng = userMarker.getLatLng();
+    
+    matchingMarkers.forEach(marker => {
+        const routeCoordinates = [
+            { lat: userLatLng.lat, lng: userLatLng.lng },
+            { lat: marker.data.lat, lng: marker.data.lng }
+        ];
+        
+        getRoute(routeCoordinates, (coordinates) => {
+            const route = L.polyline(coordinates, {
+                color: '#4CAF50',
+                weight: 4,
+                opacity: 0.7,
+                dashArray: '10, 10',
+                lineJoin: 'round'
+            }).addTo(map);
+            
+            currentRoutes.push(route);
+        });
+    });
+}
+
+function clearRoutes() {
+    currentRoutes.forEach(route => {
+        map.removeLayer(route);
+    });
+    currentRoutes = [];
+}
+
+function checkDpsProximity(lat, lng) {
+    let closestMarker = null;
+    let minDistance = Infinity;
+    
+    otherMarkers.forEach(m => {
+        if (m.id_name === "comm") return;
+        
+        const distance = getDistanceFromLatLonInMeters(lat, lng, m.lat, m.lng);
+        if (distance < minDistance) {
+            minDistance = distance;
+            closestMarker = m;
+        }
+    });
+    
+    closestDpsMarker = closestMarker;
+    closestDpsDistance = minDistance;
+    
+    if (closestMarker && minDistance <= proximityThreshold) {
+        const alertElement = document.getElementById('dpsProximityAlert');
+        alertElement.textContent = `Ближайшее ДПС: ${Math.round(minDistance)} м`;
+        alertElement.style.display = 'block';
+        
+        if (activeProximityNotification === closestMarker.id) {
+            return;
+        }
+        
+        activeProximityNotification = closestMarker.id;
+        
+        showProximityNotification(minDistance, closestMarker.name);
+    } else {
+        document.getElementById('dpsProximityAlert').style.display = 'none';
+        
+        activeProximityNotification = null;
+        notificationConfirmed = true;
+        
+        if (notificationTimer) {
+            clearTimeout(notificationTimer);
+            notificationTimer = null;
+        }
+    }
+}
+
+// Обработчики событий
+document.querySelector('#centerNotification .notification-close').addEventListener('click', function() {
+    document.getElementById('centerNotification').classList.remove('active');
+    notificationConfirmed = true;
+    
+    if (notificationTimer) {
+        clearTimeout(notificationTimer);
+        notificationTimer = null;
+    }
+});
+
+document.querySelector('#markerPopup .popup-close').addEventListener('click', function() {
+    document.getElementById('markerPopup').classList.remove('active');
+});
+
+document.getElementById('dpsConfirmPopup').addEventListener('click', function(e) {
+    if (e.target === this) {
+        this.classList.remove('active');
+    }
+});
+
+document.getElementById('confirmHereBtn').addEventListener('click', function() {
+    if (currentDpsMarker && currentDpsMarker.id_dps) {
+        updateDpsConfirmation(currentDpsMarker.id_dps, 'podtverdili', currentDpsMarker.podtverdili);
+        document.getElementById('dpsConfirmPopup').classList.remove('active');
+    }
+});
+
+document.getElementById('denyHereBtn').addEventListener('click', function() {
+    if (currentDpsMarker && currentDpsMarker.id_dps) {
+        updateDpsConfirmation(currentDpsMarker.id_dps, 'otklonili', currentDpsMarker.otklonili);
+        document.getElementById('dpsConfirmPopup').classList.remove('active');
+    }
+});
+
+document.addEventListener('click', function(event) {
+    const centerNotif = document.getElementById('centerNotification');
+    const markerPopup = document.getElementById('markerPopup');
+    const dpsConfirmPopup = document.getElementById('dpsConfirmPopup');
+    
+    if (centerNotif.classList.contains('active') && !centerNotif.contains(event.target)) {
+        centerNotif.classList.remove('active');
+        notificationConfirmed = true;
+        
+        if (notificationTimer) {
+            clearTimeout(notificationTimer);
+            notificationTimer = null;
+        }
+    }
+    
+    if (markerPopup.classList.contains('active') && !markerPopup.contains(event.target)) {
+        markerPopup.classList.remove('active');
+    }
+    
+    if (dpsConfirmPopup.classList.contains('active') && !dpsConfirmPopup.contains(event.target)) {
+        dpsConfirmPopup.classList.remove('active');
+    }
+});
+
+function getRandomRotation() {
+    return Math.floor(Math.random() * 0);
+}
+
+function filterMarkersById(searchId) {
+    currentSearchId = searchId;
+    
+    allMarkers.forEach(markerObj => {
+        map.removeLayer(markerObj.leafletMarker);
+    });
+    
+    if (!searchId) {
+        allMarkers.forEach(markerObj => {
+            if (!markerObj.data.id_name) {
+                markerObj.leafletMarker.addTo(map);
+            }
+        });
+        document.getElementById('searchResults').style.display = 'none';
+        clearRoutes();
+        return;
+    }
+    
+    const matchingMarkers = allMarkers.filter(markerObj => {
+        const markerData = markerObj.data;
+        return markerData.id_name && markerData.id_name.toLowerCase().includes(searchId.toLowerCase());
+    });
+    
+    matchingMarkers.forEach(markerObj => {
+        markerObj.leafletMarker.addTo(map);
+    });
+    
+    showSearchResults(matchingMarkers);
+    
+    drawRoutesToMarkers(matchingMarkers);
+}
+
+// Загрузка маркеров из базы данных
+fetch(tableUrl, { headers: { "xc-token": token } })
+.then(res => res.json())
+.then(data => {
+    data.list.forEach(marker => {
+        if(marker.lat && marker.lng){
+            const isIdName = !!marker.id_name;
+            const markerImageUrl = isIdName ? idNameIcon : 
+                (marker.pic && marker.pic.includes('nocodb.puzzlebot.top') ? marker.pic : dpsIcon);
+            
+            const randomRotation = getRandomRotation();
+            
+            const customIcon = createCustomIcon(
+                markerImageUrl, 
+                false, 
+                randomRotation, 
+                marker.gos_nomer || '',
+                marker.gos_region || '',
+                isIdName
+            );
+            
+            const leafletMarker = L.marker([marker.lat, marker.lng], { icon: customIcon })
+                .addTo(map)
+                .on('click', function(e) {
+                    e.originalEvent.stopPropagation();
+                    
+                    document.getElementById('centerNotification').classList.remove('active');
+                    document.getElementById('markerPopup').classList.remove('active');
+                    document.getElementById('dpsConfirmPopup').classList.remove('active');
+                    
+                    if (marker.id_name === "comm") {
+                        showCenterNotification(marker.name, "Комментарий");
+                    } else if (marker.id_dps) {
+                        showDpsConfirmPopup(marker);
+                    } else {
+                        showMarkerPopup(marker);
+                    }
+                });
+            
+            const markerId = marker.Id ? marker.Id.toString() : `${marker.lat.toFixed(6)}_${marker.lng.toFixed(6)}`;
+            otherMarkers.push({ 
+                lat: marker.lat, 
+                lng: marker.lng, 
+                name: marker.name || "ДПС",
+                id_name: marker.id_name || "",
+                id_dps: marker.id_dps || "",
+                podtverdili: marker.podtverdili || 0,
+                otklonili: marker.otklonili || 0,
+                gos_nomer: marker.gos_nomer || "",
+                gos_region: marker.gos_region || "",
+                rotation: randomRotation,
+                id: markerId
+            });
+            
+            allMarkers.push({
+                leafletMarker: leafletMarker,
+                data: {
+                    lat: marker.lat, 
+                    lng: marker.lng, 
+                    name: marker.name || "ДПС",
+                    id_name: marker.id_name || "",
+                    id_dps: marker.id_dps || "",
+                    podtverdili: marker.podtverdili || 0,
+                    otklonili: marker.otklonili || 0,
+                    gos_nomer: marker.gos_nomer || "",
+                    gos_region: marker.gos_region || "",
+                    rotation: randomRotation,
+                    id: markerId
+                }
+            });
+        }
+    });
+    
+    filterMarkersById("");
+})
+.catch(err => console.error("Ошибка загрузки маркеров:", err));
+
+map.on('click', function() {
+    document.getElementById('centerNotification').classList.remove('active');
+    document.getElementById('markerPopup').classList.remove('active');
+    document.getElementById('dpsConfirmPopup').classList.remove('active');
+});
+
+// Обработчики для навигатора
+document.getElementById("navigatorInput").addEventListener("input", function() {
+    const query = this.value;
+    
+    // Очищаем предыдущий таймаут
+    if (autocompleteTimeout) {
+        clearTimeout(autocompleteTimeout);
+    }
+    
+    // Устанавливаем новый таймаут для запроса автозаполнения
+    autocompleteTimeout = setTimeout(() => {
+        fetchAutocompleteSuggestions(query);
+    }, 300);
+});
+
+document.getElementById("navigatorSearch").addEventListener("click", function() {
+    const query = document.getElementById("navigatorInput").value;
+    searchLocation(query);
+});
+
+document.getElementById("navigatorCancel").addEventListener("click", function() {
+    hideNavigator();
+    clearRoute();
+});
+
+document.getElementById("navigatorInput").addEventListener("keypress", function(e) {
+    if (e.key === "Enter") {
+        const query = this.value;
+        searchLocation(query);
+    }
+});
+
+// Добавляем кнопку для открытия навигатора
+const navigatorButton = document.createElement('div');
+navigatorButton.id = 'navigatorButton';
+navigatorButton.className = 'frosted-card';
+navigatorButton.style.top = '130px';
+navigatorButton.innerHTML = `
+    <div class="user-display"><b>Навигатор</b></div>
+`;
+navigatorButton.addEventListener('click', showNavigator);
+document.body.appendChild(navigatorButton);
+
+// Остальные обработчики событий
+document.getElementById("geoButton").addEventListener("click", () => {
+    if (!navigator.geolocation) { alert("Геолокация не поддерживается вашим браузером."); return; }
+
+    navigator.geolocation.getCurrentPosition(pos => {
+        const lat = pos.coords.latitude;
+        const lng = pos.coords.longitude;
+
+        if (!userMarker) {
+            const customIcon = createCustomIcon(userIcon, true);
+            userMarker = L.marker([lat, lng], { icon: customIcon }).addTo(map);
+            map.flyTo([lat, lng], 15);
+        }
+
+        document.getElementById("addDpsButton").style.display = "block";
+        document.getElementById("searchContainer").style.display = "block";
+        document.getElementById("navigatorContainer").style.display = "block";
+        navigatorButton.style.display = "block";
+        
+        showSoundPermissionModal();
+
+        checkDpsProximity(lat, lng);
+
+        navigator.geolocation.watchPosition(pos => {
+            const lat = pos.coords.latitude;
+            const lng = pos.coords.longitude;
+            userMarker.setLatLng([lat, lng]);
+            checkDpsProximity(lat, lng);
+        }, err => console.error("Ошибка геолокации:", err), { enableHighAccuracy: true, maximumAge: 0 });
+
+    }, err => console.error("Ошибка геолокации:", err), { enableHighAccuracy: true });
+
+    document.getElementById("geoButton").style.display = "none";
+});
+
+document.getElementById("addDpsButton").addEventListener("click", () => {
+    if (!userMarker) {
+        alert("Сначала разрешите геолокацию!");
+        return;
+    }
+    
+    showConfirmDpsModal();
+});
+
+document.getElementById("searchButton").addEventListener("click", function() {
+    const searchId = document.getElementById("markerIdSearch").value;
+    filterMarkersById(searchId);
+});
+
+document.getElementById("markerIdSearch").addEventListener("keypress", function(e) {
+    if (e.key === "Enter") {
+        document.getElementById("searchButton").click();
+    }
+});
+</script>
 </body>
 </html>
